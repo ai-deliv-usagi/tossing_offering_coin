@@ -1,5 +1,5 @@
 // 投げる物の形と、手元・飛んでいる物・箱にたまった物の表示
-import { BOX, ITEMS } from '../rules/config.js';
+import { ITEMS } from '../rules/config.js';
 import { clamp, ease, rnd } from '../rules/math.js';
 import { handAt } from '../rules/shot.js';
 import { W, aim, mode } from '../state.js';
@@ -148,19 +148,20 @@ const PROTO = [
 const hand = new T.Group();
 S.add(hand);
 let inHand = null;
-export function hold() {
+export function hold(shrink = false) {
   if (inHand) hand.remove(inHand);
   inHand = PROTO[W.grade].clone();
-  inHand.k = 0;
+  inHand.k = shrink ? 2.2 : 0; // 1より大きい間は、前の大きさから縮んでいる途中
   hand.add(inHand);
 }
 export function drawHand(dt) {
   hand.visible = mode === 'play';
   if (!inHand) return;
   hand.position.copy(handAt(W));
-  inHand.k = Math.min(1, inHand.k + dt * 5);
-  const b = clamp((1.3 / ITEMS[W.grade].r) * 0.26, 0.45, 1.25);
-  inHand.scale.setScalar(ease(inHand.k) * b * 0.72);
+  inHand.k = inHand.k > 1 ? Math.max(1, inHand.k - dt * 2.5) : Math.min(1, inHand.k + dt * 5);
+  // 育つほど手元でも大きく見える
+  const b = [0.62, 0.66, 0.7, 0.74, 0.72, 0.62, 0.72, 0.56][W.grade];
+  inHand.scale.setScalar((inHand.k > 1 ? inHand.k : ease(inHand.k)) * b * 0.72);
   inHand.rotation.set(-0.15 - (aim ? aim.pow * 0.8 : 0), Math.sin(W.clock * 2) * 0.35, 0);
   hand.position.y +=
     Math.sin(W.clock * 3) * 0.03 - (aim ? aim.pow * 0.25 : 0) - (cam.aspect < 0.8 ? 0 : 0.12);
@@ -187,19 +188,42 @@ export function drawShots(dt) {
       models.delete(s);
     }
 }
-// 入った物は箱の中に山になる
+// 入った物は賽銭箱の格子の上に並ぶ。重ならないよう、置き場所を物ごとに決めてある
+// 大きい種類(千両箱、鐘)が入ると、小さい物は箱の中へ片づける
+const RACK = 0.4; // 格子の上の面(pile からの高さ)
+const FLAT = [
+  [-1.5, 0.62],
+  [-0.55, 0.62],
+  [0.45, 0.62],
+  [1.4, 0.62],
+  [-1.1, -0.45],
+  [0.75, -0.45],
+];
+let kind = 0,
+  count = [];
 export function heap(s) {
-  const o = PROTO[s.g].clone(),
-    n = pile.children.length;
-  if (n > 40) pile.remove(pile.children[0]);
-  o.position.set(
-    clamp(s.p.x, -BOX.w / 2 + s.r + 0.1, BOX.w / 2 - s.r - 0.1),
-    Math.min(n, 40) * 0.014 + (s.g > 5 ? 0.15 : 0),
-    rnd(-0.6, 0.6),
-  );
-  o.rotation.set(s.g > 5 ? rnd(-0.5, 0.5) : -1.4 + rnd(-0.4, 0.4), rnd(-0.5, 0.5), rnd(-0.6, 0.6));
+  const k = Math.max(0, s.g - 5);
+  if (k < kind) return;
+  if (k > kind) emptyBox();
+  kind = k;
+  const n = count[s.g] || 0,
+    o = PROTO[s.g].clone();
+  if (k === 0) {
+    if (n >= 7) return; // 1か所に7枚まで積む
+    const [x, z] = FLAT[s.g],
+      thick = s.g === 5 ? 0.13 : s.g === 4 ? 0.09 : ITEMS[s.g].r * 0.26;
+    o.position.set(x, RACK + thick * (n + 0.5), z);
+    o.rotation.set(-Math.PI / 2, 0, s.g > 3 ? Math.PI / 2 : rnd(-0.5, 0.5));
+  } else {
+    const xs = k === 1 ? [0, -1.22, 1.22] : [-0.92, 0.92];
+    if (n >= xs.length) return;
+    o.position.set(xs[n], RACK + (k === 1 ? 0.33 : 0.85), 0);
+  }
+  count[s.g] = n + 1;
   pile.add(o);
 }
 export function emptyBox() {
   while (pile.children.length) pile.remove(pile.children[0]);
+  kind = 0;
+  count = [];
 }

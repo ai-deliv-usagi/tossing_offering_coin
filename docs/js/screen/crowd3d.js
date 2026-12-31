@@ -153,16 +153,14 @@ export function drawCrowd() {
       if (f) f.g.visible = false;
       return;
     }
-    const b = p.ride ? p.ride.b || 0 : p.b || 0;
+    const b = p.b;
     E.set(p.tz - b * 0.62, p.yaw + p.turn * Math.PI, -p.tx, 'XYZ');
     Q.setFromEuler(E);
-    let y = p.y0 + (calm ? 0 : p.hop),
-      z = p.z;
-    if (p.ride) {
-      y -= b * 0.55;
-      z -= b * 0.8;
-    }
-    M.compose(V1.set(p.x, y, z), Q, V2.set(1 + p.sq * 0.35, 1 - p.sq * 0.55, 1 + p.sq * 0.35));
+    M.compose(
+      V1.set(p.x, p.y0 + (calm ? 0 : p.hop), p.z),
+      Q,
+      V2.set(1 + p.sq * 0.35, 1 - p.sq * 0.55, 1 + p.sq * 0.35),
+    );
     const put = (o, yy, sx, sy) => {
       M2.makeScale(sx, sy, sx);
       M2.setPosition(0, yy, 0);

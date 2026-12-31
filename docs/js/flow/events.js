@@ -24,7 +24,7 @@ const ON = {
     }
     if (yen)
       pop(
-        `${s.mul > 1 ? '鈴ごし！ ' : s.hit ? '頭ごし ' : ''}+${fmt(yen)}`,
+        `${s.hit ? '頭ごし ' : s.mul > 1 ? '鈴ごし！ ' : ''}+${fmt(yen)}`,
         at,
         clamp(26 + s.g * 4, 26, 52),
         '#ffe27a',
@@ -59,6 +59,11 @@ const ON = {
     tone(520, 1040, 0.2, 0.3, 'triangle');
   },
   down: () => hold(),
+  // 投げずにいると、手元の物が縮んで小さい物に替わる
+  fade() {
+    hold(true);
+    tone(420, 180, 0.25, 0.25, 'triangle');
+  },
   pushed() {
     tone(160, 90, 0.4, 0.5, 'sawtooth');
     pop('押されて後退！', { x: W.px, y: 2.6, z: W.dist - 4 }, 36, '#fff');

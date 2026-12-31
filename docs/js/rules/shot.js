@@ -1,5 +1,5 @@
 // 投げた物の飛び方と当たり判定
-import { ANG, BELL, BELL_MUL, BOX, GRAVITY, HAND, ITEMS, REACH, RELOAD } from './config.js';
+import { ANG, BELL, BELL_MUL, BELL_REST, BOX, EASY, GRAVITY, HAND, ITEMS, REACH, RELOAD } from './config.js';
 import { headAt, shove } from './crowd.js';
 import { rnd } from './math.js';
 
@@ -7,9 +7,9 @@ export const handAt = w => ({ x: w.px, y: HAND, z: w.dist - 0.3 });
 const baseYaw = w => Math.atan2(-w.px * 0.65, w.dist);
 
 // aim: { pow: スワイプの長さ(画面半分で1)、yaw: 向き(まっすぐ上が0) } → 初速
-export function velocity(w, aim) {
+export function velocity(w, aim, g = w.grade) {
   const drop = BOX.y - HAND,
-    r = Math.max(2.2, aim.pow * REACH),
+    r = Math.max(2.2, aim.pow * REACH * ITEMS[g].far),
     v = Math.sqrt((GRAVITY * r * r) / (2 * Math.cos(ANG) ** 2 * (r * Math.tan(ANG) - drop))),
     yaw = baseYaw(w) + aim.yaw;
   return {
@@ -20,10 +20,13 @@ export function velocity(w, aim) {
 }
 // 箱の口の高さに落ちてくるまでの秒数
 export const flight = v => (v.y + Math.sqrt(v.y ** 2 + 2 * GRAVITY * (HAND - BOX.y))) / GRAVITY;
-// 賽銭箱のまん中へ届く投げ方。自動プレイで使う
-export function perfect(w) {
+// 箱の横位置 x へちょうど届く投げ方。自動プレイで使う
+export function perfect(w, x = 0) {
   const h = handAt(w);
-  return { pow: Math.hypot(h.x, h.z) / REACH, yaw: Math.atan2(-h.x, h.z) - baseYaw(w) };
+  return {
+    pow: Math.hypot(x - h.x, h.z) / (REACH * ITEMS[w.grade].far),
+    yaw: Math.atan2(x - h.x, h.z) - baseYaw(w),
+  };
 }
 
 export function throwItem(w, aim, g = w.grade) {
@@ -33,14 +36,16 @@ export function throwItem(w, aim, g = w.grade) {
     g,
     r: ITEMS[g].r,
     p: handAt(w),
-    v: velocity(w, aim),
+    v: velocity(w, aim, g),
     heads: new Set(),
     hit: 0,
+    easy: w.thrown < EASY,
     life: 5,
     mul: 1,
   });
   w.thrown++;
   w.reload = RELOAD;
+  w.idle = 0;
   return true;
 }
 
@@ -61,6 +66,10 @@ function bounceOff(w, s, p, head) {
   s.v = { x: n.x * v, y: n.y * v, z: Math.min(n.z * v, 1.2) - rnd(0, 1.6) };
 }
 
+// 口に入るか。大きい物ほど、まん中寄りでないと入らない
+export const inBox = (p, r) =>
+  Math.abs(p.x) < BOX.w / 2 + 0.15 - r * 0.6 && Math.abs(p.z) < BOX.d / 2 + 0.2 - r * 0.45;
+
 // 1つを dt 秒進め、起きたことを out に足す。true なら消える
 function fly(w, s, dt, out) {
   const { p, v } = s,
@@ -69,11 +78,12 @@ function fly(w, s, dt, out) {
   p.x += v.x * dt;
   p.y += v.y * dt;
   p.z += v.z * dt;
-  if (p.y <= BOX.y && y > BOX.y && Math.abs(p.x) < BOX.w / 2 + 0.05 && Math.abs(p.z) < BOX.d / 2 + 0.1) {
+  if (p.y <= BOX.y && y > BOX.y && inBox(p, s.r)) {
     out.push({ k: 'goal', s });
     return true;
   }
-  if (!s.bell && dist(p, BELL) < 0.42 + s.r) {
+  if (!s.bell && w.bellRest <= 0 && dist(p, BELL) < 0.42 + s.r * 0.6) {
+    w.bellRest = BELL_REST;
     // 鈴に当たったら、必ず箱へ落とす
     const t = 0.55;
     s.bell = true;
@@ -83,8 +93,10 @@ function fly(w, s, dt, out) {
     return false;
   }
   if (p.z - s.r < -1.7 && v.z < 0) {
+    // 奥の壁に当てたら、箱を越えて前の人の頭へ跳ね返る
     p.z = -1.7 + s.r;
-    v.z *= -0.25;
+    v.z = 5;
+    v.y = Math.max(v.y, 3.5);
     v.x *= 0.5;
     out.push({ k: 'wall', s });
   }
@@ -98,7 +110,7 @@ function fly(w, s, dt, out) {
     for (const q of w.men) {
       if (q.off || s.heads.has(q)) continue;
       const head = headAt(q);
-      if (dist(p, head) < 0.27 + s.r * 0.8) {
+      if (dist(p, head) < (0.27 + s.r * 0.85) * (s.easy ? 0.5 : 1)) {
         bounceOff(w, s, q, head);
         out.push({ k: 'bonk', s, p: q, at: head });
         return false;
