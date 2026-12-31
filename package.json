@@ -1,0 +1,9 @@
+{
+  "name": "tossing_offering_coin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes serve docs",
+    "balance": "node scripts/balance.js"
+  }
+}
