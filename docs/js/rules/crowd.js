@@ -1,0 +1,133 @@
+// 人混み: 並び方と動き
+import { clamp, rnd } from './math.js';
+
+function person(o) {
+  const p = {
+    x: 0,
+    z: 0,
+    y0: 0, // 足元の高さ
+    h: rnd(1.4, 1.78),
+    yaw: rnd(-0.2, 0.2),
+    u: rnd(0, 9), // 揺れのずれ
+    bob: rnd(1.6, 3),
+    kind: Math.random() < 0.13 ? 'bald' : Math.random() < 0.35 ? 'hat' : 'hair',
+    slide: 1, // 1: 列の外、0: 列の中
+    off: true,
+    ...o,
+  };
+  p.x0 = p.x;
+  p.z0 = p.z;
+  return p;
+}
+
+export function makeCrowd() {
+  const men = [];
+  for (let r = 0; r < 10; r++)
+    for (let i = 0; i < 11; i++)
+      men.push(
+        person({
+          x: (i - 5) * 0.98 + (r % 2 ? 0.49 : 0) + rnd(-0.12, 0.12),
+          z: 3.2 + r * 1.15 + rnd(-0.12, 0.12),
+          h: rnd(1.38, 1.8) + (Math.random() < 0.07 && r < 5 ? 0.3 : 0),
+        }),
+      );
+  // 石段の上でお参りする3人。まん中は子どもを肩車して左右に歩く
+  const step = { z: 2.12, y0: 0.4, pray: true, off: false };
+  const dad = person({ ...step, h: 1.62, kind: 'hair', walk: true });
+  men.push(dad, person({ h: 0.92, kind: 'hat', ride: dad, off: false }));
+  men.push(
+    person({ ...step, x: -2.7, h: 1.6, kind: 'hat' }),
+    person({ ...step, x: 2.9, h: 1.7, kind: 'bald' }),
+  );
+  resetCrowd(men);
+  return men;
+}
+
+export function resetCrowd(men) {
+  for (const p of men) {
+    // sq: つぶれ、tx/tz: 傾き、turn: 振り返り、hop: 跳ね、b: おじぎ
+    Object.assign(p, { hits: 0, turn: 0, sq: 0, sv: 0, tx: 0, tz: 0, vx: 0, vz: 0, hop: 0, b: 0, mob: null });
+    p.x = p.x0;
+    p.z = p.z0;
+  }
+}
+
+export const headAt = p => {
+  const b = p.ride ? p.ride.b : p.b;
+  return {
+    x: p.x,
+    y: p.y0 + p.h - 0.26 - b * (p.ride ? 0.75 : 0.45),
+    z: p.z - b * (p.ride ? 1 : 0.75),
+  };
+};
+
+export function moveCrowd(w, dt) {
+  for (const p of w.men) {
+    if (p.mob) {
+      // 終わったあと、投げた人の前に集まる
+      const k = 1 - Math.exp(-dt * 3);
+      p.x += (p.mob.x - p.x) * k;
+      p.z += (p.mob.z - p.z) * k;
+      p.y0 -= p.y0 * k;
+      p.hop = Math.abs(Math.sin(w.clock * 7 + p.u)) * 0.13;
+    } else if (p.ride) {
+      p.x = p.ride.x;
+      p.z = p.ride.z + 0.02;
+      p.y0 = p.ride.y0 + p.ride.h - 0.42;
+      p.hop = p.ride.hop;
+    } else {
+      if (p.pray) p.y0 = 0.4;
+      if (p.walk) p.x = Math.sin(w.clock * (0.5 + w.stage * 0.16)) * [1.1, 1.7, 2.1][w.stage];
+      if (!p.pray) {
+        const inLine = p.z0 < w.dist - 1.7;
+        p.slide += ((inLine ? 0 : 1) - p.slide) * (1 - Math.exp(-dt * 3));
+        p.off = p.slide > 0.97;
+        p.x = p.x0 + Math.sign(p.x0 || 1) * p.slide * 7;
+      }
+      p.hop = Math.max(0, Math.sin(w.clock * p.bob + p.u)) * 0.05;
+    }
+    if (p.pray) {
+      const c = (w.clock * 0.5 + p.u) % 3;
+      p.b = !p.hits && c < 1 ? Math.sin(c * Math.PI) ** 2 : 0;
+    }
+    p.sv += (-p.sq * 190 - p.sv * 11) * dt;
+    p.sq = clamp(p.sq + p.sv * dt, -0.35, 0.95);
+    p.vx += (-p.tx * 70 - p.vx * 6) * dt;
+    p.vz += (-p.tz * 70 - p.vz * 6) * dt;
+    p.tx = clamp(p.tx + p.vx * dt, -0.6, 0.6);
+    p.tz = clamp(p.tz + p.vz * dt, -0.6, 0.6);
+    if (p.hits) p.turn += (1 - p.turn) * (1 - Math.exp(-dt * 7));
+  }
+}
+
+// 当たった人をつぶし、まわりの人を外へ傾ける
+export function shove(men, p, grade) {
+  p.hits++;
+  p.sv = 9 + grade * 1.6;
+  for (const q of men) {
+    if (q === p || q.off) continue;
+    const dx = q.x - p.x,
+      dz = q.z - p.z,
+      d = Math.hypot(dx, dz) || 0.1;
+    if (d >= 1.3 + grade * 0.4) continue;
+    const f = (1.2 + grade * 0.9) / (d * d);
+    q.vx += dx * f;
+    q.vz += dz * f;
+    if (grade === 7 && d < 1.9) q.sv = Math.max(q.sv, 8);
+  }
+}
+
+// よく当てられた順に9人が詰め寄る
+export function surround(w) {
+  const m = w.men
+    .filter(p => p.hits && !p.off && !p.ride)
+    .sort((a, b) => b.hits - a.hits)
+    .slice(0, 9);
+  m.forEach((p, i) => {
+    const r = (i / 3) | 0;
+    p.mob = {
+      x: w.px + [0, -0.82, 0.82][i % 3] * (1 + r * 0.25) + (r % 2 ? 0.4 : 0),
+      z: w.dist - 0.9 - r * 0.95,
+    };
+  });
+}
