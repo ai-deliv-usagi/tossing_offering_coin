@@ -3,6 +3,9 @@ import { fmt, luckOf, omikuji } from '../rules/score.js';
 import { $, store } from '../screen/dom.js';
 import { W } from '../state.js';
 
+// 額の決め方を変えたら番号を上げる(前の版の記録とは比べられないため)
+const BEST = 'saisen-best-2';
+
 // いま開いているページのURL。ほかのページに埋め込まれていると中からは本当のURLが分からないので、
 // そのときだけ index.html の canonical(公開先)を使う
 const pageUrl = () =>
@@ -11,10 +14,10 @@ const pageUrl = () =>
     : document.querySelector('link[rel=canonical]').href;
 
 export function result() {
-  const old = store.get('saisen-best'),
+  const old = store.get(BEST),
     best = old === null ? null : +old,
     luck = luckOf(W);
-  if (best === null || W.score > best) store.set('saisen-best', W.score);
+  if (best === null || W.score > best) store.set(BEST, W.score);
   $('luck').textContent = luck;
   $('score').textContent = fmt(W.score);
   $('cmp').textContent = best === null ? '' : W.score > best ? '自己ベスト更新！' : `ベスト ${fmt(best)}`;
