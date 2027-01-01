@@ -1,5 +1,5 @@
 // 人混み: 並び方と動き
-import { RUSH, RUSH_SPEED, TIME, TOWERS, TOWER_SPEED, TOWER_WIDE } from './config.js';
+import { RUSH, RUSH_SPEED, TIME, FAMILIES, FAMILY_SPEED, FAMILY_WIDE } from './config.js';
 import { clamp, rnd } from './math.js';
 
 function person(o) {
@@ -33,22 +33,18 @@ export function makeCrowd() {
           h: rnd(1.38, 1.8) + (Math.random() < 0.07 && r < 5 ? 0.3 : 0),
         }),
       );
-  // 4段の肩車。頭が縦に並び、箱への道をふさぐ
-  for (const tower of TOWERS) {
-    let p = person({ z: 2.12, y0: 0.4, h: 1.62, kind: 'hair', yaw: 0, tower });
-    men.push(p);
-    for (const [h, kind] of [
-      [1.15, 'hair'],
-      [1.05, 'bald'],
-      [0.82, 'hat'],
-    ])
-      men.push((p = person({ h, kind, yaw: 0, ride: p })));
+  // 箱の前を行き来する親子。子どもは親の肩に座る
+  for (const walk of FAMILIES) {
+    const top = { z: 1.66, y0: 1.2, yaw: 0 },
+      dad = person({ ...top, h: 1.78, kind: 'hair', walk });
+    men.push(dad, person({ h: 1, kind: 'hat', yaw: 0, ride: dad }));
+    if (walk.beside) men.push(person({ ...top, h: 1.55, kind: 'hat', lead: dad, dx: walk.beside }));
   }
   // 両端でおじぎをする2人
-  const step = { z: 2.12, y0: 0.4, pray: true, off: false };
+  const step = { z: 1.7, y0: 1.2, pray: true, off: false };
   men.push(
-    person({ ...step, x: -2.7, h: 1.6, kind: 'hat' }),
-    person({ ...step, x: 2.9, h: 1.7, kind: 'bald' }),
+    person({ ...step, x: -2.95, h: 1.5, kind: 'hat' }),
+    person({ ...step, x: 3, h: 1.6, kind: 'bald' }),
   );
   resetCrowd(men);
   return men;
@@ -61,19 +57,19 @@ export function resetCrowd(men) {
     p.x = p.x0;
     p.y0 = p.y00;
     p.z = p.z0;
-    if (p.tower) {
-      p.ph = p.tower.ph;
-      p.slide = p.tower.from ? 1 : 0;
+    if (p.walk) {
+      p.ph = p.walk.ph;
+      p.slide = p.walk.from ? 1 : 0;
     }
   }
 }
 
 export const headAt = p => ({ x: p.x, y: p.y0 + p.h - 0.26 - p.b * 0.45, z: p.z - p.b * 0.75 });
 // 人混みの速さ。後半ほど、最後の10秒はさらに速い
-const pace = w => TOWER_SPEED[w.stage] * (w.on && w.t > TIME - RUSH ? RUSH_SPEED : 1);
-// s 秒後に塔がいる所。自動プレイで先読みに使う
-export const towersAt = (w, s) =>
-  w.men.filter(p => p.tower && !p.off).map(p => Math.sin(p.ph + pace(w) * s) * TOWER_WIDE);
+const pace = w => FAMILY_SPEED[w.stage] * (w.on && w.t > TIME - RUSH ? RUSH_SPEED : 1);
+// s 秒後に親子がいる所。自動プレイで先読みに使う
+export const familiesAt = (w, s) =>
+  w.men.filter(p => p.walk && !p.off).map(p => Math.sin(p.ph + pace(w) * s) * FAMILY_WIDE);
 
 export function moveCrowd(w, dt) {
   const v = pace(w);
@@ -89,15 +85,19 @@ export function moveCrowd(w, dt) {
     } else if (p.ride) {
       p.off = p.ride.off;
       p.x = p.ride.x;
-      p.z = p.ride.z + 0.02;
-      p.y0 = p.ride.y0 + p.ride.h - 0.36;
+      p.z = p.ride.z + 0.1;
+      p.y0 = p.ride.y0 + p.ride.h - 0.44;
       p.hop = p.ride.hop;
+    } else if (p.lead) {
+      p.off = p.lead.off;
+      p.x = p.lead.x + p.dx;
+      p.hop = Math.max(0, Math.sin(w.clock * 5 + p.u)) * 0.05;
     } else {
-      if (p.tower) {
+      if (p.walk) {
         p.ph += v * dt;
-        p.slide += ((w.stage >= p.tower.from ? 0 : 1) - p.slide) * (1 - Math.exp(-dt * 2));
+        p.slide += ((w.stage >= p.walk.from ? 0 : 1) - p.slide) * (1 - Math.exp(-dt * 2));
         p.off = p.slide > 0.97;
-        p.x = Math.sin(p.ph) * TOWER_WIDE * (1 - p.slide) + 9 * p.slide;
+        p.x = Math.sin(p.ph) * FAMILY_WIDE * (1 - p.slide) + 9 * p.slide;
       } else if (!p.pray) {
         const inLine = p.z0 < w.dist - 1.7;
         p.slide += ((inLine ? 0 : 1) - p.slide) * (1 - Math.exp(-dt * 3));

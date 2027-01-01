@@ -1,7 +1,6 @@
 // 調整用の数字
 
 export const TIME = 45; // 1回の秒数
-export const UP = 2; // 何回続けて入れると投げる物が育つか
 export const HIT_COST = 0.25; // 頭1つごとに引く額。投げた物の額の何倍か
 export const VIA_HEAD = 0.1; // 頭で跳ねてから箱に入ったときの額の倍率
 export const HIT_DOWN = 2; // 頭に当てると何段階戻るか
@@ -13,13 +12,14 @@ export const EASY = 4; // 最初の何投を甘くするか(頭の判定を小�
 export const DIST = [9, 12, 15]; // 賽銭箱までの距離(m)
 export const SWAY = [0.5, 1.2, 1.9]; // 横に流される幅(m)
 
-// 石段を左右に歩いて箱への道をふさぐ肩車の塔。from: 何段階目から出るか、ph: 歩き始めの位置
-export const TOWERS = [
-  { from: 0, ph: Math.PI / 2 },
-  { from: 1, ph: 0 },
+// 賽銭箱の前を左右に歩いて道をふさぐ親子連れ(肩車)。from: 何段階目から出るか、ph: 歩き始めの位置
+// beside: となりを歩くもう1人の親がいる側
+export const FAMILIES = [
+  { from: 0, ph: Math.PI / 2, beside: 0 },
+  { from: 1, ph: 0, beside: 0.82 },
 ];
-export const TOWER_WIDE = 1.75; // 歩く幅(m)
-export const TOWER_SPEED = [0.6, 0.85, 1.1]; // 段階ごとの速さ
+export const FAMILY_WIDE = 1.75; // 歩く幅(m)
+export const FAMILY_SPEED = [0.6, 0.85, 1.1]; // 段階ごとの速さ
 export const RUSH = 10; // 残りこの秒数から、人混みがさらに速くなる
 export const RUSH_SPEED = 1.35;
 
@@ -36,15 +36,16 @@ export const BELL_MUL = 3;
 export const BELL_REST = 5; // 鳴ったあと、この秒数は揺れていて当たらない
 
 // 投げる物。yen: 入れたときの額。頭に当てると、1人ごとにこの HIT_COST 倍を引く。r: 半径(m)
+// up: 何回続けて入れると次の物に育つか。最初は早く育ち、あとは2回ずつ
 // far: 飛びやすさ。重い物ほど小さく、同じスワイプでは手前に落ちる
 export const ITEMS = [
-  { name: '五円玉', yen: 5, r: 0.26, far: 1 },
-  { name: '五十円玉', yen: 50, r: 0.27, far: 0.99 },
-  { name: '百円玉', yen: 100, r: 0.29, far: 0.97 },
-  { name: '五百円玉', yen: 500, r: 0.33, far: 0.94 },
-  { name: '小判', yen: 1000, r: 0.42, far: 0.89 },
-  { name: '大判', yen: 2000, r: 0.58, far: 0.83 },
-  { name: '千両箱', yen: 5000, r: 0.62, far: 0.76 },
+  { name: '五円玉', yen: 5, r: 0.26, far: 1, up: 1 },
+  { name: '五十円玉', yen: 50, r: 0.27, far: 0.99, up: 1 },
+  { name: '百円玉', yen: 100, r: 0.29, far: 0.97, up: 1 },
+  { name: '五百円玉', yen: 500, r: 0.33, far: 0.94, up: 2 },
+  { name: '小判', yen: 1000, r: 0.42, far: 0.89, up: 2 },
+  { name: '大判', yen: 2000, r: 0.58, far: 0.83, up: 2 },
+  { name: '千両箱', yen: 5000, r: 0.62, far: 0.76, up: 2 },
   { name: '除夜の鐘', yen: 10000, r: 0.95, far: 0.68 },
 ];
 
@@ -57,5 +58,5 @@ export const LUCK = [
   { name: '吉', min: 2500, hold: 0 },
   { name: '中吉', min: 6000, hold: 0 },
   { name: '大吉', min: 15000, hold: 3 },
-  { name: '神', min: 150000, hold: 6 },
+  { name: '神', min: 130000, hold: 6 },
 ];

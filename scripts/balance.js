@@ -1,6 +1,6 @@
 // 自動プレイで難しさを確かめる。使い方: node scripts/balance.js [回数]
 import { BOX, ITEMS, TIME } from '../docs/js/rules/config.js';
-import { towersAt } from '../docs/js/rules/crowd.js';
+import { familiesAt } from '../docs/js/rules/crowd.js';
 import { newGame, start, step } from '../docs/js/rules/game.js';
 import { fmt, luckOf } from '../docs/js/rules/score.js';
 import { handAt, perfect, throwItem, velocity } from '../docs/js/rules/shot.js';
@@ -29,23 +29,23 @@ function play({ every, aim, stop = () => false }) {
   return w;
 }
 
-// 塔の横を通す。err: 狙いのぶれ、see: 塔を見て避ける割合
+// 親子の横を通す。err: 狙いのぶれ、see: 親子を見て避ける割合、misread: 親子の先読みのずれ(m)
 const careful =
-  (err, see = 1) =>
+  (err, see = 1, misread = 0) =>
   w => {
     const r = ITEMS[w.grade].r,
       side = BOX.w / 2 - 0.05 - r * 0.6,
-      need = 0.3 + r;
+      need = 0.4 + r;
     let x = 0;
     if (Math.random() < see) {
-      // 塔の前を通るときの、塔との間
-      const gap = v => {
-        const h = handAt(w),
-          s = velocity(w, perfect(w, v)),
-          t = (h.z - 2.12) / -s.z;
-        return Math.min(9, ...towersAt(w, t).map(q => Math.abs(q - (h.x + s.x * t))));
-      };
-      x = [0, -side / 2, side / 2, -side, side].find(v => gap(v) > need + 0.1) ?? null;
+      const off = blur() * misread,
+        gap = v => {
+          const h = handAt(w),
+            s = velocity(w, perfect(w, v)),
+            t = (h.z - 1.7) / -s.z;
+          return Math.min(9, ...familiesAt(w, t).map(q => Math.abs(q + off - (h.x + s.x * t))));
+        };
+      x = [0, -side / 2, side / 2, -side, side].find(v => gap(v) > need) ?? null;
       if (x === null) return null;
     }
     const a = perfect(w, x);
@@ -70,31 +70,50 @@ function report(name, o, n = N) {
   return g;
 }
 
-console.log('## 狙って投げる');
-report('完璧', { every: 0.9, aim: careful(0) });
-report('上手い', { every: 1, aim: careful(0.03) });
-report('丁寧', { every: 1.2, aim: careful(0.06, 0.8) });
-report('ふつう', { every: 1.3, aim: careful(0.09, 0.5) });
+console.log('## 狙って投げる(人の速さ。45秒で30投以上を目安)');
+const pro = { every: 1.1, aim: careful(0.03, 1, 0.15) };
+report('上手い', pro);
+report('慣れた人', { every: 1.2, aim: careful(0.045, 1, 0.25) });
+report('丁寧', { every: 1.3, aim: careful(0.06, 0.85, 0.35) });
+report('ふつう', { every: 1.3, aim: careful(0.09, 0.5, 0.4) });
 report('雑', { every: 1.3, aim: careful(0.15, 0) });
+console.log('## ゆっくり(2.3秒に1投、17〜19投)');
+report('上手い', { every: 2.3, aim: careful(0.03, 1, 0.15) });
+report('丁寧', { every: 2.3, aim: careful(0.06, 0.85, 0.35) });
 
-console.log('## 同じスワイプの連打(強さ・向き・間隔を総当たり)');
-let best = null;
-const all = {};
-for (const every of [0.3, 0.9])
+console.log('## 同じスワイプの連打(強さと向きを総当たり)');
+for (const every of [0.3, 0.6, 0.9, 1.3]) {
+  const all = {};
+  let n = 0,
+    best = null,
+    thrown = 0;
   for (let pow = 0.38; pow <= 1.1; pow += 0.03)
     for (const yaw of [-0.08, 0, 0.08])
       for (let i = 0; i < Math.ceil(N / 50); i++) {
         const w = play({ every, aim: () => ({ pow, yaw }) }),
           l = luckOf(w);
         all[l] = (all[l] || 0) + 1;
-        if (!best || w.score > best.score) best = { score: w.score, l, every, pow, yaw, top: w.top };
+        n++;
+        thrown += w.thrown;
+        if (!best || w.score > best.score) best = w;
       }
-console.log('  ', all, '最高:', fmt(best.score), best);
+  console.log(
+    `${every}秒ごと(平均${Math.round(thrown / n)}投、${n}回): 最高 ${fmt(best.score)} ${luckOf(best)}  `,
+    all,
+  );
+}
 
-console.log('## 育てたあと投げ止め');
-for (const [name, s] of [
-  ['残り15秒で', w => w.t > TIME - 15],
-  ['残り10秒で', w => w.t > TIME - 10],
-  ['鐘を2回入れたら', w => w.score > 35000],
-])
-  report(name, { every: 0.9, aim: careful(0), stop: s });
+console.log('## 育てたあと投げ止め(上手い人)');
+for (const s of [15, 10, 5]) report(`残り${s}秒で`, { ...pro, stop: w => w.t > TIME - s });
+{
+  const w = newGame();
+  start(w);
+  w.grade = ITEMS.length - 1;
+  let g = -1;
+  const log = [];
+  while (w.t < 14) {
+    step(w, 1 / 60);
+    if (w.grade !== g) log.push(`${w.t.toFixed(1)}秒 ${ITEMS[(g = w.grade)].name}`);
+  }
+  console.log('  鐘を持ったまま投げないと: ' + log.join(' → '));
+}

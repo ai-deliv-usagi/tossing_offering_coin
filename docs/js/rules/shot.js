@@ -116,7 +116,7 @@ function fly(w, s, dt, out) {
         return false;
       }
     }
-  const floor = (p.z < 1.35 && Math.abs(p.x) < 5.9 ? 1.2 : p.z < 2.6 ? 0.4 : 0) + s.r * 0.5;
+  const floor = (p.z < 2 && Math.abs(p.x) < 5.9 ? 1.2 : p.z < 2.9 ? 0.4 : 0) + s.r * 0.5;
   if (p.y < floor) {
     p.y = floor;
     if (v.y < 0) {

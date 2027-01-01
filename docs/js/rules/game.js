@@ -1,5 +1,5 @@
 // 1回分の進み方。起きたことは配列で返すだけで、音や文字は flow/events.js でつける
-import { DIST, HIT_COST, HIT_DOWN, IDLE, IDLE_NEXT, ITEMS, SWAY, TIME, UP, VIA_HEAD } from './config.js';
+import { DIST, HIT_COST, HIT_DOWN, IDLE, IDLE_NEXT, ITEMS, SWAY, TIME, VIA_HEAD } from './config.js';
 import { makeCrowd, moveCrowd, resetCrowd, surround } from './crowd.js';
 import { clamp } from './math.js';
 import { moveShots } from './shot.js';
@@ -41,7 +41,7 @@ function judge(w, e, out) {
     w.score += e.yen;
     w.inN++;
     if (!e.s.hit) w.inTop = Math.max(w.inTop, e.s.g);
-    if (!e.s.hit && ++w.run >= UP && w.grade < ITEMS.length - 1) grow(w, 1, out);
+    if (!e.s.hit && ++w.run >= ITEMS[e.s.g].up && e.s.g === w.grade) grow(w, 1, out);
   } else if (e.k === 'bonk') {
     e.yen = Math.round(yen * HIT_COST);
     w.score -= e.yen;

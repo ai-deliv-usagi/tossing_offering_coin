@@ -4,9 +4,9 @@ import { rnd } from '../rules/math.js';
 import { S, T, box, dark, gold, mat, mesh, stone, tex, verm, white, wood } from './scene.js';
 import { glow } from './yard.js';
 for (const [w, h, z] of [
-  [13, 0.4, 2.6],
-  [12.4, 0.8, 1.9],
-  [11.8, 1.2, 1.35],
+  [13, 0.4, 2.9],
+  [12.4, 0.8, 2.45],
+  [11.8, 1.2, 2],
 ]) {
   const b = box(w, h, 12, stone, 0, h / 2, z - 6);
   b.receiveShadow = true;

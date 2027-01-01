@@ -4,6 +4,7 @@ import { calm } from './dom.js';
 import { W } from '../state.js';
 import { C, S, T, mat, mesh, tex } from './scene.js';
 const men = W.men;
+const KID = '#ffc23a'; // 肩車の子どもの服
 const COATS = [
     '#c8452f',
     '#2f5fa8',
@@ -51,7 +52,7 @@ const iBody = inst(bodyG, wm()),
   iBob = inst(bobG, wm()),
   iScarf = inst(scarfG, wm());
 men.forEach((p, i) => {
-  iBody.setColorAt(i, C(pick(COATS)));
+  iBody.setColorAt(i, C(p.ride ? KID : p.walk ? '#2f5fa8' : pick(COATS)));
   iHead.setColorAt(i, C(pick(SKIN)));
   iHair.setColorAt(i, C(pick(HAIR)));
   const c = pick(COATS);
@@ -193,7 +194,35 @@ export function drawCrowd() {
     }
   });
   for (const o of [iBody, iHead, iHair, iHat, iBob, iScarf]) o.instanceMatrix.needsUpdate = true;
+  for (const { p, g } of legs) {
+    g.visible = !p.off;
+    iBody.getMatrixAt(men.indexOf(p), M);
+    M2.makeScale(1 / 0.62, 1 / (p.h - 0.5), 1 / 0.62);
+    g.matrix.copy(M).multiply(M2);
+  }
 }
+
+// 肩車の子どもの手足。足は親の肩から垂れ、手は大きく上げている
+const legs = men
+  .filter(p => p.ride)
+  .map(p => {
+    const g = new T.Group(),
+      m = mat('#394056');
+    g.matrixAutoUpdate = false;
+    for (const x of [-0.25, 0.25]) {
+      const leg = mesh(new T.CylinderGeometry(0.09, 0.08, 0.5, 10), m, x, -0.08, -0.12, g);
+      leg.castShadow = true;
+      mesh(new T.SphereGeometry(0.11, 10, 8), mat('#fff4e0'), x, -0.34, -0.15, g);
+    }
+    for (const k of [-1, 1]) {
+      const arm = mesh(new T.CylinderGeometry(0.075, 0.085, 0.62, 10), mat(KID), k * 0.37, p.h - 0.3, 0, g);
+      arm.rotation.z = -k * 0.5;
+      arm.castShadow = true;
+      mesh(new T.SphereGeometry(0.1, 10, 8), mat('#e8402a'), k * 0.53, p.h, 0, g);
+    }
+    S.add(g);
+    return { p, g };
+  });
 
 // 当てられた人の怒り顔とたんこぶ
 const fx = new Map();
