@@ -1,9 +1,9 @@
 // 飛び出す文字、金色の粒、軌道の点、雪、揺れる小物
-import { GRAVITY } from '../rules/config.js';
+import { BOX, EASY, GRAVITY, ITEMS } from '../rules/config.js';
 import { clamp, rnd } from '../rules/math.js';
-import { flight, handAt, velocity } from '../rules/shot.js';
+import { flight, handAt, inBox, velocity } from '../rules/shot.js';
 import { W, aim, mode } from '../state.js';
-import { C, S, T, cam, mesh } from './scene.js';
+import { C, S, T, cam, mesh, tex } from './scene.js';
 import { lamps, saisen, suzu } from './shrine.js';
 import { hall } from './yard.js';
 
@@ -25,7 +25,7 @@ export function pop(text, at, size, color) {
 }
 
 let bits = [];
-const bitG = new T.BoxGeometry(0.1, 0.1, 0.03),
+const bitG = new T.CylinderGeometry(0.06, 0.06, 0.02, 12),
   bitM = new T.MeshBasicMaterial({ color: C('#ffd84a') });
 export function spray(p, n, power) {
   for (let i = 0; i < n; i++) {
@@ -44,19 +44,70 @@ const dots = Array.from({ length: 21 }, () => {
   d.visible = false;
   return d;
 });
+// 最初の数投だけ、落ちる所に出す輪。入る所なら金色、外れるなら赤
+const land = mesh(
+  new T.RingGeometry(0.32, 0.5, 32),
+  new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    fog: false,
+    side: T.DoubleSide,
+  }),
+);
+land.rotation.x = -Math.PI / 2;
+land.renderOrder = 8;
+const GOLD = C('#ffe14a'),
+  RED = C('#ff4a30');
+// 最初の数投だけ、飛んだあとに残る跡
+const trail = Array.from({ length: 90 }, () => {
+  const m = new T.MeshBasicMaterial({
+      color: C('#ffe9a0'),
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
+    d = mesh(new T.SphereGeometry(0.09, 8, 6), m);
+  d.visible = false;
+  d.life = 0;
+  return d;
+});
+let turn = 0;
+function drawTrail(dt) {
+  for (const s of W.shots) {
+    if (!s.easy || mode !== 'play') continue;
+    const q = s.seen;
+    if (q && Math.hypot(s.p.x - q.x, s.p.y - q.y, s.p.z - q.z) < 0.35) continue;
+    s.seen = { ...s.p };
+    const d = trail[turn++ % trail.length];
+    d.position.copy(s.p);
+    d.life = 1.4;
+  }
+  for (const d of trail) {
+    d.life -= dt;
+    d.visible = d.life > 0;
+    d.material.opacity = clamp(d.life) * 0.8;
+  }
+}
 function drawAim() {
   const show = mode === 'play' && aim && aim.pow > 0.06;
   for (const d of dots) d.visible = !!show;
+  land.visible = !!show && W.thrown < EASY;
   if (!show) return;
-  // 最初は落ちる所まで見せ、投げるたびに短くする
-  const part = Math.max(0.5, 1 - W.thrown * 0.1),
+  // 最初の数投は落ちる所まで見せ、そのあとは短くしていく
+  const easy = W.thrown < EASY,
+    part = easy ? 1 : Math.max(0.5, 0.85 - (W.thrown - EASY) * 0.07),
     h = handAt(W),
     v = velocity(W, aim),
-    end = flight(v) * part;
+    all = flight(v),
+    end = all * part;
+  land.position.set(h.x + v.x * all, BOX.y + 0.08, h.z + v.z * all);
+  land.material.color.copy(inBox(land.position, ITEMS[W.grade].r) ? GOLD : RED);
+  land.scale.setScalar(1.5 + Math.sin(W.clock * 9) * 0.15);
   dots.forEach((d, i) => {
     const t = ((i + 1) / 21) * end;
     d.position.set(h.x + v.x * t, h.y + v.y * t - (GRAVITY * t * t) / 2, h.z + v.z * t);
-    d.scale.setScalar(0.75 + i * 0.055);
+    d.scale.setScalar((0.75 + i * 0.055) * (easy ? 1.25 : 1));
     d.material.opacity = W.reload > 0 ? 0.3 : part === 1 ? 0.95 : 0.95 * (1 - (i + 1) / 24);
   });
 }
@@ -67,7 +118,21 @@ const N = 260,
 snowG.setAttribute('position', new T.BufferAttribute(snow, 3));
 const flakes = new T.Points(
   snowG,
-  new T.PointsMaterial({ color: 0xffffff, size: 0.07, transparent: true, opacity: 0.8 }),
+  new T.PointsMaterial({
+    color: 0xffffff,
+    size: 0.1,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    map: tex(32, 32, g => {
+      const r = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+      r.addColorStop(0, '#fff');
+      r.addColorStop(0.5, 'rgba(255,255,255,.8)');
+      r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r;
+      g.fillRect(0, 0, 32, 32);
+    }),
+  }),
 );
 flakes.frustumCulled = false;
 S.add(flakes);
@@ -80,6 +145,7 @@ export const ringBell = () => (ring = 1);
 export function drawEffects(dt) {
   const c = W.clock;
   drawAim();
+  drawTrail(dt);
   bits = bits.filter(b => {
     b.life -= dt;
     b.v.y -= 14 * dt;

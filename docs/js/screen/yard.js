@@ -2,7 +2,7 @@
 import { rnd } from '../rules/math.js';
 import { C, S, T, mat, mesh, tex } from './scene.js';
 S.add(new T.HemisphereLight(C('#93a0ff'), C('#c4703c'), 0.75));
-const key = new T.DirectionalLight(C('#ffdcae'), 1.15);
+export const key = new T.DirectionalLight(C('#ffdcae'), 1.15);
 key.position.set(-7, 13, 10);
 key.target.position.set(0, 1, 5);
 key.castShadow = true;

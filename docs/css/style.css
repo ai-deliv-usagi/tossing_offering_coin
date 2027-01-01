@@ -282,6 +282,10 @@ button:focus-visible,
   background: #2b1712e6;
   border-radius: 99px;
 }
+/* 上の2つのボタンと押し間違えないよう、小さくして離す */
 #end .follow {
-  margin: 6px 0 -8px;
+  margin: 18px 0 -6px;
+  min-height: 32px;
+  padding: 2px 12px;
+  font-size: 13px;
 }
